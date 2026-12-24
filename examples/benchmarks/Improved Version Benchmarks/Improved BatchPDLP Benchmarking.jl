@@ -82,10 +82,10 @@ function run_example(example::LoadedProblem, n_LPs::Int, n_cuts::Int; run_BatchP
     ##############################################################################
 
     # Calculate the sparsity for PDLP
-    cut_height = (1 + leq_len + geq_len + 2*eq_len)
+    cut_height = (1 + leq_len + geq_len + 2*eq_len) # An equality contributes two inequality rows to each LP, because BatchPDLP uses inequalities rather than equality constraints.
     sparsity = zeros(Bool, 1 + n_cuts*cut_height, example.nvars+1)
 
-    # Lower bound, epigraph variable is always 1, other variables are 0
+    # Lower bound of the epigraph variable constraint \eta >= objective lower bound, coeffcieints epigraph variable is always 1, other variables are 0
     sparsity[1, 1] = true
 
     # Objective function
@@ -136,7 +136,11 @@ function run_example(example::LoadedProblem, n_LPs::Int, n_cuts::Int; run_BatchP
         input_storage[i] = hcat(eval_points[:,i], repeat(lvbs_d[:,i], n_cuts), repeat(uvbs_d[:,i], n_cuts))
     end
 
-    # Calculate relaxations for the objective function and constraints
+    # Calculate relaxations for the objective function and constraints by calling the corresponding kernels 
+
+    ## first, we predefine the storage units which then the kernel execution populates
+
+    ### 2 relaxation values + 2 interval bounds + n convex subgradients + n concave subgradients = 4 + 2n
     result_width = 4 + 2*example.nvars
     obj_result_storage = CUDA.zeros(Float64, n_LPs*n_cuts, result_width)
     leq_result_storage = [CUDA.zeros(Float64, n_LPs*n_cuts, result_width) for i = 1:leq_len]
@@ -146,7 +150,7 @@ function run_example(example::LoadedProblem, n_LPs::Int, n_cuts::Int; run_BatchP
     # Objective function
     CUDA.@sync example.obj_fun(obj_result_storage, [input_storage[j] for j=1:example.nvars]...)
 
-    # LEQ constraints
+    # LEQ constraints (executing a kernel "example.leq_cons[i]" - )
     for i in 1:leq_len
         CUDA.@sync example.leq_cons[i](leq_result_storage[i], [input_storage[j] for j=1:example.nvars]...)
     end
@@ -182,16 +186,16 @@ function run_example(example::LoadedProblem, n_LPs::Int, n_cuts::Int; run_BatchP
     PDLP_data.dims.n_LPs = Int32(n_LPs)
     # PDLP_data.dims.n_vars = Int32(varmax) #unchanged
 
-
+    # SCMC did its job above and its done, now BatchPDLP will use the GPU resources to prepare PDLP_data before calling the solver
     # Now that the original_problem field is fully reset, we can begin filling in constraints.
 
     # First, add the lower bound from the inclusion monotonic interval extension as a constraint. 
     # This has a specialized (simpler) function call
-    add_LP_lower_bound(LPs, obj_result_storage[1:n_LPs,:], PDLP_data.active_constraint, PDLP_data.dims)
+    add_LP_lower_bound!(LPs, obj_result_storage[1:n_LPs,:], PDLP_data.active_constraint, PDLP_data.dims)
 
     # For each of the cuts...
     for i = 1:n_cuts
-        # Next, add in the objective function's relaxation at the midpoint as a constraint
+        # Next, add in the objective function's relaxation at the eval point as a constraint
         add_LP_objective_constraint(LPs, obj_result_storage[(i-1)*n_LPs+1:i*n_LPs,:], eval_points[(i-1)*n_LPs+1:i*n_LPs,:], PDLP_data.active_constraint, PDLP_data.dims)
         
         # Add in each of the regular constraints

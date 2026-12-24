@@ -83,10 +83,16 @@ function add_LP_lower_bound_kernel(
 
     # Given the objective result, which contains [cv, cc, lo, hi, [subgradients...]],
     # pull out the lower bound result and apply it as a constraint on the epigraph variable
-    idx = threadIdx().x + (blockIdx().x - Int32(1)) * blockDim().x
-    stride = blockDim().x * gridDim().x
+        # threadIdx().x : thread index inside its block
+        # blockIdx().x : block index out of all blocks
+        # blockDim().x : Dimension size of the block -> how many threads in total inside each block
 
-    # Each thread is assigned one constraint line to add (i.e., one LP)
+    idx = threadIdx().x + (blockIdx().x - Int32(1)) * blockDim().x # this is very similar to indexing vectors
+    # stride is how far to jump
+    # gridDim().x : how many blocks in a grid
+    stride = blockDim().x * gridDim().x # stride = total number of threads
+
+    # Each thread is assigned one constraint line to add (i.e., one LP): basically each thread adds the \eta >= lb_obj_int_inclusion 
     while idx <= n_LPs
         # Add the epigraph variable as the only element in that row of the constraint
         constraint_matrix[index + LP_stride*(idx - Int32(1)), Int32(1)] = 1.0
@@ -97,7 +103,7 @@ function add_LP_lower_bound_kernel(
 
         # Set the active_constraint row to true
         active_constraint[index + LP_stride*(idx - Int32(1))] = true
-
+        # if there are more LPs than threads, a thread handles another LP by adding `stride`
         idx += stride
     end
     return nothing

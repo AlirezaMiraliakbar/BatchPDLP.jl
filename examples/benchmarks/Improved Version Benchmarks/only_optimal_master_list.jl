@@ -10,10 +10,10 @@ mutable struct Problem
     ncons::Int
     lvbs::Vector{Float64}
     uvbs::Vector{Float64}
-    obj::Num
-    eq::Vector{Num}
-    leq::Vector{Num}
-    geq::Vector{Num}
+    obj::Num # Symbolic
+    eq::Vector{Num} # Vector of Symbolic expression
+    leq::Vector{Num} # Vector of Symbolic expression
+    geq::Vector{Num} # Vector of Symbolic expression
     sense::String
 end
 
@@ -28,10 +28,10 @@ mutable struct LoadedProblem
     ncons::Int
     lvbs::Vector{Float64}
     uvbs::Vector{Float64}
-    obj_fun::Function
-    eq_cons::Vector{Function}
-    leq_cons::Vector{Function}
-    geq_cons::Vector{Function}
+    obj_fun::Function # SCMC generated function (to be used as kernel)
+    eq_cons::Vector{Function} # Vector of SCMC generated functions (to be used as kernel)
+    leq_cons::Vector{Function} # Vector of SCMC generated functions (to be used as kernel)
+    geq_cons::Vector{Function} # Vector of SCMC generated functions (to be used as kernel)
     obj_sp::Vector{Bool}
     eq_sp::Vector{Vector{Bool}}
     leq_sp::Vector{Vector{Bool}}
@@ -42,9 +42,9 @@ end
 function LoadedProblem(prob::Problem; overwrite::Bool=false)
     return LoadedProblem(prob.name, prob.vars, prob.nvars, prob.ncons, prob.lvbs, prob.uvbs, 
         kgen(prob.obj, prob.vars, overwrite=overwrite),
-        kgen.(prob.eq, Ref(prob.vars), overwrite=overwrite),
-        kgen.(prob.leq, Ref(prob.vars), overwrite=overwrite),
-        kgen.(prob.geq, Ref(prob.vars), overwrite=overwrite),
+        kgen.(prob.eq, Ref(prob.vars), overwrite=overwrite), # dot makes it a vector
+        kgen.(prob.leq, Ref(prob.vars), overwrite=overwrite), # dot makes it a vector
+        kgen.(prob.geq, Ref(prob.vars), overwrite=overwrite), # dot makes it a vector
         [x in string.(pull_vars(prob.obj)) ? true : false for x in string.(prob.vars)],
         [[x in string.(pull_vars(prob.eq[i])) ? true : false for x in string.(prob.vars)] for i in eachindex(prob.eq)],
         [[x in string.(pull_vars(prob.leq[i])) ? true : false for x in string.(prob.vars)] for i in eachindex(prob.leq)],

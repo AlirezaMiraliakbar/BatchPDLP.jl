@@ -319,7 +319,7 @@ end
 # A relatively simple version of adding an LP constraint. This adds a lower bound to the
 # epigraph variable as a constraint, and uses the lower bound of the inclusion monotonic
 # interval extension from SourceCodeMcCormick.jl, stored in `obj_result`.
-function add_LP_lower_bound(
+function add_LP_lower_bound!(
     LPs::LinearProgramSet, 
     obj_result,
     active_constraint::CuArray{Bool},
@@ -329,7 +329,7 @@ function add_LP_lower_bound(
     # Identify the number of blocks to use
     GPU_blocks = Int32(CUDA.attribute(CUDA.device(), CUDA.DEVICE_ATTRIBUTE_MULTIPROCESSOR_COUNT))
 
-    # Add the constraint
+    # Add the constraint:  after the execution of this kernel, constraint_matrix, right_hand_side and active_constraint are updated!
     CUDA.@sync @cuda blocks=GPU_blocks threads=256 add_LP_lower_bound_kernel(
         LPs.constraint_matrix, 
         LPs.right_hand_side, 
